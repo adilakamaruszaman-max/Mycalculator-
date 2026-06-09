@@ -1,0 +1,324 @@
+<html>
+        <head><title>Downloaded HTML</title></head>
+        <body>
+            <pre style="white-space: pre-wrap; word-wrap: break-word;"><!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simple Integration Calculator</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/11.8.0/math.js"></script>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: #f5f7fb;
+            color: #333;
+        }
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+            background: #fff;
+            padding: 25px;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+        }
+        h1 {
+            margin-top: 0;
+            color: #1a73e8;
+            font-size: 24px;
+            border-bottom: 2px solid #e8eaed;
+            padding-bottom: 10px;
+        }
+        .grid {
+            display: grid;
+            grid-template-columns: 1fr 2fr;
+            gap: 25px;
+            margin-top: 20px;
+        }
+        @media (max-width: 768px) {
+            .grid { grid-template-columns: 1fr; }
+        }
+        .controls {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 8px;
+            border: 1px solid #dadce0;
+        }
+        .input-group {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+        label {
+            font-size: 14px;
+            font-weight: 600;
+            color: #5f6368;
+        }
+        input, select {
+            padding: 8px 12px;
+            border: 1px solid #dadce0;
+            border-radius: 6px;
+            font-size: 15px;
+            outline: none;
+            transition: border 0.2s;
+        }
+        input:focus, select:focus {
+            border-color: #1a73e8;
+        }
+        .result-box {
+            margin-top: 15px;
+            padding: 15px;
+            background-color: #e8f0fe;
+            border-radius: 8px;
+            border: 1px solid #aecbfa;
+        }
+        .result-title {
+            font-size: 14px;
+            color: #1967d2;
+            font-weight: bold;
+            margin-bottom: 5px;
+        }
+        .result-value {
+            font-size: 22px;
+            font-weight: bold;
+            color: #174ea6;
+        }
+        .chart-container {
+            position: relative;
+            min-height: 400px;
+            background: #fff;
+            border: 1px solid #e8eaed;
+            border-radius: 8px;
+            padding: 10px;
+        }
+        .error {
+            color: #d93025;
+            font-size: 13px;
+            margin-top: 5px;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>Interactive Integration Calculator</h1>
+    
+    <div class="grid">
+        <div class="controls">
+            <div class="input-group">
+                <label for="function-input">Function f(x)</label>
+                <input type="text" id="function-input" value="x^2 - 2x + 1">
+                <div id="error-msg" class="error">Invalid mathematical expression.</div>
+            </div>
+            
+            <div style="display: flex; gap: 10px;">
+                <div class="input-group" style="flex: 1;">
+                    <label for="start-a">Start (a)</label>
+                    <input type="number" id="start-a" value="0" step="any">
+                </div>
+                <div class="input-group" style="flex: 1;">
+                    <label for="end-b">End (b)</label>
+                    <input type="number" id="end-b" value="3" step="any">
+                </div>
+            </div>
+
+            <div class="input-group">
+                <label for="intervals-n">Subintervals (n): <span id="n-val">6</span></label>
+                <input type="range" id="intervals-n" min="2" max="50" value="6" step="1">
+            </div>
+
+            <div class="input-group">
+                <label for="method-select">Riemann Sum Method</label>
+                <select id="method-select">
+                    <option value="left">Left Riemann Sum</option>
+                    <option value="right">Right Riemann Sum</option>
+                    <option value="midpoint" selected>Midpoint Rule</option>
+                </select>
+            </div>
+
+            <div class="result-box">
+                <div class="result-title">Approximate Area (∫ f(x) dx)</div>
+                <div class="result-value" id="area-result">0.0000</div>
+            </div>
+        </div>
+
+        <div class="chart-container">
+            <canvas id="graphCanvas"></canvas>
+        </div>
+    </div>
+</div>
+
+<script>
+    // Initialize standard variables
+    const ctx = document.getElementById('graphCanvas').getContext('2d');
+    let chart;
+
+    // DOM Elements
+    const funcInput = document.getElementById('function-input');
+    const startInput = document.getElementById('start-a');
+    const endInput = document.getElementById('end-b');
+    const nInput = document.getElementById('intervals-n');
+    const nValLabel = document.getElementById('n-val');
+    const methodSelect = document.getElementById('method-select');
+    const areaResult = document.getElementById('area-result');
+    const errorMsg = document.getElementById('error-msg');
+
+    // Attach Event Listeners
+    [funcInput, startInput, endInput, nInput, methodSelect].forEach(element => {
+        element.addEventListener('input', calculateAndDraw);
+    });
+
+    // Initial Run
+    calculateAndDraw();
+
+    function calculateAndDraw() {
+        // Update slider label
+        nValLabel.textContent = nInput.value;
+
+        const exprString = funcInput.value;
+        const a = parseFloat(startInput.value);
+        const b = parseFloat(endInput.value);
+        const n = parseInt(nInput.value);
+        const method = methodSelect.value;
+
+        // Validation guarding
+        if (isNaN(a) || isNaN(b) || a >= b) {
+            return; 
+        }
+
+        try {
+            errorMsg.style.display = 'none';
+            const compiledExpr = math.compile(exprString);
+            
+            // Helper function to evaluate math safely
+            const f = (x) => {
+                let res = compiledExpr.evaluate({ x: x });
+                return typeof res === 'object' ? res.re : res; // Handle complex fallback gracefully
+            };
+
+            // 1. Calculate Riemann Sum and construct Bars
+            const dx = (b - a) / n;
+            let totalArea = 0;
+            const barDatasets = [];
+
+            for (let i = 0; i < n; i++) {
+                let xBar; // The x coordinate where we evaluate height
+                let xLeft = a + i * dx;
+                let xRight = a + (i + 1) * dx;
+
+                if (method === 'left') xBar = xLeft;
+                else if (method === 'right') xBar = xRight;
+                else if (method === 'midpoint') xBar = xLeft + dx / 2;
+
+                const height = f(xBar);
+                totalArea += height * dx;
+
+                // Create a polygon representation for each integration rectangle
+                barDatasets.push({
+                    label: '',
+                    data: [
+                        {x: xLeft, y: 0},
+                        {x: xLeft, y: height},
+                        {x: xRight, y: height},
+                        {x: xRight, y: 0}
+                    ],
+                    borderColor: 'rgba(26, 115, 232, 0.4)',
+                    backgroundColor: 'rgba(26, 115, 232, 0.15)',
+                    borderWidth: 1,
+                    fill: true,
+                    pointRadius: 0,
+                    showLine: true,
+                    lineTension: 0
+                });
+            }
+
+            // Display numerical result
+            areaResult.textContent = totalArea.toFixed(4);
+
+            // 2. Generate smooth Curve Points for background reference
+            const curvePoints = [];
+            const padding = (b - a) * 0.25; // Add visual breathing room left/right
+            const graphMinX = a - padding;
+            const graphMaxX = b + padding;
+            const steps = 150;
+
+            for (let i = 0; i <= steps; i++) {
+                let currX = graphMinX + (i * (graphMaxX - graphMinX) / steps);
+                try {
+                    let currY = f(currX);
+                    if (!isNaN(currY) && isFinite(currY)) {
+                        curvePoints.push({ x: currX, y: currY });
+                    }
+                } catch(e) {}
+            }
+
+            // Primary Smooth Function Curve Dataset
+            const functionDataset = {
+                label: `f(x) = ${exprString}`,
+                data: curvePoints,
+                borderColor: '#ea4335',
+                borderWidth: 3,
+                fill: false,
+                pointRadius: 0,
+                showLine: true
+            };
+
+            // Combine function line + integration bars
+            const allDatasets = [functionDataset, ...barDatasets];
+
+            // 3. Render or Update Chart.js Instance
+            if (chart) {
+                chart.data.datasets = allDatasets;
+                chart.options.scales.x.min = graphMinX;
+                chart.options.scales.x.max = graphMaxX;
+                chart.update('none'); // Update without jitter animations
+            } else {
+                chart = new Chart(ctx, {
+                    type: 'scatter',
+                    data: { datasets: allDatasets },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: {
+                                labels: {
+                                    // Only show the label for the actual main function curve
+                                    filter: (item) => item.text !== ''
+                                }
+                            }
+                        },
+                        scales: {
+                            x: {
+                                type: 'linear',
+                                position: 'bottom',
+                                min: graphMinX,
+                                max: graphMaxX,
+                                grid: { color: '#e8eaed' }
+                            },
+                            y: {
+                                type: 'linear',
+                                grid: { color: '#e8eaed' }
+                            }
+                        }
+                    }
+                });
+            }
+
+        } catch (err) {
+            errorMsg.style.display = 'block';
+            console.error(err);
+        }
+    }
+</script>
+</body>
+</html>
+</pre>
+        </body>
+    </html>
